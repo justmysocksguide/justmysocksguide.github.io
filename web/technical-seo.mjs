@@ -30,6 +30,13 @@ export function fixLinks(html, page, routes, config) {
           set('href', href);
         }
         const url = new URL(href, page);
+        if (config.mirrors.some(m => m.domain === url.hostname) ||
+            /^(?:www\.)?justmysocks\d*\.net$/.test(url.hostname)) {
+          const ids = url.searchParams.getAll('aff');
+          if (url.pathname !== '/members/aff.php' || ids.length !== 1 || ids[0] !== config.affiliateId) {
+            throw Error(`Invalid JMS affiliate link on ${page}: ${href}`);
+          }
+        }
         if (url.pathname.endsWith('/aff.php') && url.searchParams.has('aff')) {
           set('target', '_blank');
           set('rel', affiliateRel);
