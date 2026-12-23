@@ -94,7 +94,13 @@ export function technicalSeo(config) {
         const map = new URL('sitemap-0.xml', dir);
         const xml = read(map);
         const routes = new Set([...xml.matchAll(entries)].map(([, loc]) => new URL(loc).pathname));
-        if (routes.size !== pages.length) throw Error('Sitemap and generated page counts differ');
+        const isNoIndex = pathname => {
+          const normalized = pathname.endsWith('/') ? pathname : pathname + '/';
+          const file = new URL(fileName(new URL(normalized, site)), dir);
+          return existsSync(file) && /<meta[^>]+name=["']robots["'][^>]+content=["'][^"']*noindex/i.test(read(file));
+        };
+        const indexableCount = pages.filter(p => !isNoIndex('/' + p.pathname)).length;
+        if (routes.size !== indexableCount) throw Error('Sitemap and generated page counts differ');
         const today = new Date().toISOString().slice(0,10);
         let changed = 0;
         const updated = xml.replace(entries, (_, loc) => {

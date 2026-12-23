@@ -32,10 +32,14 @@ class Links(HTMLParser):
         self.page = page
         self.routes = routes
         self.canonical = []
+        self.noindex = False
 
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
         href = a.get("href")
+        if tag == "meta" and (a.get("name") or "").lower() == "robots":
+            if "noindex" in (a.get("content") or "").lower():
+                self.noindex = True
         if tag == "link" and a.get("rel") == "canonical":
             self.canonical.append(href)
         if tag != "a" or not href:
@@ -60,17 +64,25 @@ def validate():
     pages = {page_url(p.relative_to(DIST).as_posix()): p for p in DIST.rglob("index.html")}
     entries = ET.parse(DIST / "sitemap-0.xml").findall("{*}url")
     urls = [e.findtext("{*}loc") for e in entries]
-    require(pages and len(pages) == len(urls) and set(urls) == pages.keys(), "Sitemap mismatch")
-    for entry in entries:
-        date = entry.findtext("{*}lastmod")
-        if date:
-            datetime.date.fromisoformat(date)
+    parsed = {}
     for url, file in pages.items():
         parser = Links(url, pages)
         parser.feed(file.read_text(encoding="utf-8"))
         parser.close()
-        require(parser.canonical == [url], f"Invalid canonical on {url}")
-    print(f"Validated {len(pages)} pages and sitemap")
+        parsed[url] = parser
+    indexable = {url for url, parser in parsed.items() if not parser.noindex}
+    require(indexable and len(indexable) == len(urls) and set(urls) == indexable, "Sitemap mismatch")
+    for entry in entries:
+        date = entry.findtext("{*}lastmod")
+        if date:
+            datetime.date.fromisoformat(date)
+    for url, parser in parsed.items():
+        if parser.noindex:
+            require(len(parser.canonical) == 1 and parser.canonical[0] in indexable,
+                    f"Invalid canonical on noindex page {url}")
+        else:
+            require(parser.canonical == [url], f"Invalid canonical on {url}")
+    print(f"Validated {len(indexable)} indexable pages ({len(pages) - len(indexable)} noindex) and sitemap")
     return keys[0].stem
 
 
